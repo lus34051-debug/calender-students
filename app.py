@@ -1,3 +1,4 @@
+import os
 import json
 import subprocess
 from dataclasses import asdict, dataclass
@@ -8,8 +9,9 @@ from urllib.parse import urlparse
 
 
 APP_TITLE = "SCIE + SMS Calendar"
-HOST = "127.0.0.1"
-PORT = 8000
+
+HOST = "0.0.0.0"
+PORT = int(os.environ.get("PORT", 8000))
 DATA_FILE = Path(__file__).with_name("student_events.json")
 
 
@@ -31,9 +33,12 @@ class Event:
 def sample_events():
     today = date.today()
     return [
-        Event(1, "SCIE science practical", today.isoformat(), "09:00", "SCIE", "Class", "Bring lab notebook and calculator."),
-        Event(2, "SMS math problem set", (today + timedelta(days=2)).isoformat(), "16:00", "SMS", "Assignment", "Finish questions 1-12 before class."),
-        Event(3, "Joint university planning", (today + timedelta(days=5)).isoformat(), "13:30", "Both", "Activity", "Compare deadlines and required documents."),
+        Event(1, "SCIE science practical", today.isoformat(), "09:00",
+              "SCIE", "Class", "Bring lab notebook and calculator."),
+        Event(2, "SMS math problem set", (today + timedelta(days=2)).isoformat(),
+              "16:00", "SMS", "Assignment", "Finish questions 1-12 before class."),
+        Event(3, "Joint university planning", (today + timedelta(days=5)).isoformat(),
+              "13:30", "Both", "Activity", "Compare deadlines and required documents."),
     ]
 
 
@@ -183,7 +188,8 @@ def expand_recurrence(start_date, rrule):
     until = None
     if "UNTIL" in rule:
         until_text = rule["UNTIL"].split("T", 1)[0]
-        until = date(int(until_text[:4]), int(until_text[4:6]), int(until_text[6:8]))
+        until = date(int(until_text[:4]), int(
+            until_text[4:6]), int(until_text[6:8]))
         count = 200
     occurrences = []
     current = start_date
@@ -231,12 +237,16 @@ def import_ics(content):
     next_id = next_event_id(events)
     imported = []
     for raw_event in raw_events:
-        event_date, event_time = parse_ics_datetime(raw_event.get("DTSTART", ""))
+        event_date, event_time = parse_ics_datetime(
+            raw_event.get("DTSTART", ""))
         if not event_date:
             continue
-        category = unescape_ics(raw_event.get("CATEGORIES", "Imported")).split(",")[0] or "Imported"
-        reminder_values = [parse_alarm_minutes(trigger) for trigger in raw_event.get("alarms", [])]
-        reminder_text = ", ".join([value for value in reminder_values if value])
+        category = unescape_ics(raw_event.get("CATEGORIES", "Imported")).split(",")[
+            0] or "Imported"
+        reminder_values = [parse_alarm_minutes(
+            trigger) for trigger in raw_event.get("alarms", [])]
+        reminder_text = ", ".join(
+            [value for value in reminder_values if value])
         recurrence = raw_event.get("RRULE", "")
         start_date = date.fromisoformat(event_date)
         for occurrence_index, occurrence_date in enumerate(expand_recurrence(start_date, recurrence)):
@@ -251,7 +261,8 @@ def import_ics(content):
                 location=unescape_ics(raw_event.get("LOCATION", "")),
                 reminders=reminder_text,
                 recurrence=recurrence if occurrence_index == 0 else "",
-                apple_uid=raw_event.get("UID", "") if occurrence_index == 0 else f"{raw_event.get('UID', '')}-{occurrence_index}",
+                apple_uid=raw_event.get(
+                    "UID", "") if occurrence_index == 0 else f"{raw_event.get('UID', '')}-{occurrence_index}",
             )
             imported.append(new_event)
             events.append(new_event)
@@ -262,7 +273,8 @@ def import_ics(content):
 
 def export_ics(events):
     now = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
-    recurring_uids = {event.apple_uid for event in events if event.apple_uid and event.recurrence}
+    recurring_uids = {
+        event.apple_uid for event in events if event.apple_uid and event.recurrence}
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
@@ -402,7 +414,8 @@ def import_apple_calendar():
         check=False,
     )
     if result.returncode != 0:
-        message = (result.stderr or result.stdout or "Apple Calendar permission was denied.").strip()
+        message = (
+            result.stderr or result.stdout or "Apple Calendar permission was denied.").strip()
         raise RuntimeError(message)
 
     raw_events = json.loads(result.stdout.strip() or "[]")
@@ -1410,7 +1423,8 @@ class CalendarRequestHandler(BaseHTTPRequestHandler):
                     location=payload.get("location", "").strip(),
                     reminders=payload.get("reminders", "").strip(),
                     recurrence=payload.get("recurrence", "").strip(),
-                    apple_uid=payload.get("apple_uid", event.apple_uid).strip(),
+                    apple_uid=payload.get(
+                        "apple_uid", event.apple_uid).strip(),
                 )
                 break
         save_events(events)
@@ -1504,7 +1518,8 @@ class CalendarRequestHandler(BaseHTTPRequestHandler):
         body = content.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/calendar; charset=utf-8")
-        self.send_header("Content-Disposition", 'attachment; filename="scie-sms-calendar.ics"')
+        self.send_header("Content-Disposition",
+                         'attachment; filename="scie-sms-calendar.ics"')
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
